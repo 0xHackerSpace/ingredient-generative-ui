@@ -50,12 +50,18 @@ function createHttpGenerator(baseUrl: string, fetchImpl: typeof fetch = fetch): 
   };
 }
 
+const RATE_LIMITED = 'Rate limit reached. Try again in a few moments.';
+
 async function errorMessage(res: Response): Promise<string> {
   if (res.status === 401) return 'Session expired. Sign in again.';
   if (res.status === 403) return 'You do not have permission to generate screens.';
-  if (res.status === 429) return 'Too many requests. Try again in a moment.';
+  if (res.status === 429) return RATE_LIMITED;
   const body = await res.json().catch(() => null);
-  return typeof body?.error === 'string' ? body.error : `Generation failed (HTTP ${res.status}).`;
+  // the worker sends { error: { message, type } }; accept a plain string too
+  const raw = typeof body?.error === 'string' ? body.error : body?.error?.message;
+  if (typeof raw !== 'string' || !raw) return `Generation failed (HTTP ${res.status}).`;
+  // the free model's 429 is wrapped by the worker as HTTP 500 with the status in the text
+  return /\b429\b|rate.?limit/i.test(raw) ? RATE_LIMITED : raw;
 }
 
 /** Real endpoint when `VITE_AI_API_URL` is set, otherwise the mock. */

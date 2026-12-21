@@ -25,9 +25,12 @@ function GenerativeUi({ theme, token, generator }: Props) {
 
   useEffect(() => () => abort.current?.abort(), []);
 
-  async function submit(e: FormEvent) {
+  function submit(e: FormEvent) {
     e.preventDefault();
-    const text = prompt.trim();
+    void run(prompt.trim());
+  }
+
+  async function run(text: string) {
     if (!text) return;
 
     abort.current?.abort();
@@ -109,7 +112,14 @@ function GenerativeUi({ theme, token, generator }: Props) {
         </p>
       )}
       {status === 'loading' && <p role="status">Generating…</p>}
-      {status === 'error' && <p role="alert">{error}</p>}
+      {status === 'error' && (
+        <p role="alert">
+          {error}{' '}
+          <button type="button" onClick={() => void run(prompt.trim())}>
+            Try again
+          </button>
+        </p>
+      )}
       {response && (
         <Suspense fallback={<p role="status">Loading…</p>}>
           <OutputView

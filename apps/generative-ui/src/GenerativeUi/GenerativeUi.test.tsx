@@ -46,4 +46,28 @@ describe('GenerativeUi', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/permission/);
   });
+
+  it('keeps what was rendered when the stream breaks and offers a retry', async () => {
+    let calls = 0;
+    const flaky: Generator = async function* () {
+      calls += 1;
+      if (calls === 1) {
+        yield 'root = Stack([t])\nt = TextContent("partial kept")\n';
+        throw new Error('network lost');
+      }
+      yield 'root = Stack([t])\nt = TextContent("second try")';
+    };
+    render(<GenerativeUi generator={flaky} />);
+
+    fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'x' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('network lost');
+    expect(screen.getByText('partial kept')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('second try')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });

@@ -59,3 +59,21 @@ b = Button("Go", @OpenUrl("javascript:alert(1)"))`;
     expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ type: 'open_url' }));
   });
 });
+
+describe('model deviations from the catalog', () => {
+  // seen in real model output: Input type "url" and a 3rd Form argument
+  const program = `root = Stack([f])
+f = Form("contact", [site, go], "extra")
+site = Input("site", "Website", "https://", "url")
+go = Button("Send", @ToAssistant("hi"))`;
+
+  it('keeps the whole form and reports what was dropped', () => {
+    const onError = vi.fn();
+    render(<Renderer library={library} response={program} isStreaming={false} onError={onError} />);
+
+    expect(screen.getByLabelText('Website')).toHaveAttribute('type', 'text');
+    expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
+    const codes = onError.mock.calls[0][0].map((e: { code: string }) => e.code);
+    expect(codes).toEqual(expect.arrayContaining(['type-mismatch', 'excess-args']));
+  });
+});
