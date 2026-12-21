@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import GenerativeUi from './GenerativeUi';
-import { createMockGenerator, type Generator } from './generator';
+import { createHttpGenerator, createMockGenerator, type Generator } from './generator';
 
 describe('GenerativeUi', () => {
   it('shows the empty state first', () => {
@@ -69,5 +69,41 @@ describe('GenerativeUi', () => {
 
     expect(await screen.findByText('second try')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('names the generated output region', async () => {
+    render(<GenerativeUi generator={createMockGenerator(0)} />);
+    expect(screen.queryByRole('region', { name: 'Generated screen' })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'x' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+
+    const region = await screen.findByRole('region', { name: 'Generated screen' });
+    expect(await within(region).findByText('Sales by region')).toBeInTheDocument();
+    expect(region).not.toHaveAttribute('aria-live');
+  });
+
+  it('shows the timeout with a retry and keeps the partial output', async () => {
+    const stalled = (async (_url: unknown, init?: RequestInit) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(c) {
+          c.enqueue(
+            new TextEncoder().encode('root = Stack([t])\nt = TextContent("partial kept")\n'),
+          );
+          init?.signal?.addEventListener('abort', () =>
+            c.error(new DOMException('', 'AbortError')),
+          );
+        },
+      });
+      return new Response(body);
+    }) as unknown as typeof fetch;
+    render(<GenerativeUi generator={createHttpGenerator('https://ai.test', stalled, 50)} />);
+
+    fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'x' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/took too long/i);
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.getByText('partial kept')).toBeInTheDocument();
   });
 });

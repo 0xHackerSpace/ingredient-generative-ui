@@ -121,14 +121,17 @@ function GenerativeUi({ theme, token, generator }: Props) {
         </p>
       )}
       {response && (
-        <Suspense fallback={<p role="status">Loading…</p>}>
-          <OutputView
-            response={response}
-            isStreaming={busy}
-            onAction={(event) => handleAction(event, { onPrefill: setPrompt })}
-            onError={(errors) => setDiscarded(errors.length)}
-          />
-        </Suspense>
+        // no aria-live: the output streams in and a screen reader would reread all of it
+        <section aria-label="Generated screen">
+          <Suspense fallback={<p role="status">Loading…</p>}>
+            <OutputView
+              response={response}
+              isStreaming={busy}
+              onAction={(event) => handleAction(event, { onPrefill: setPrompt })}
+              onError={(errors) => setDiscarded(errors.length)}
+            />
+          </Suspense>
+        </section>
       )}
       {status === 'done' && discarded > 0 && (
         <p role="status" style={{ color: 'var(--gui-muted)', fontSize: 12 }}>
