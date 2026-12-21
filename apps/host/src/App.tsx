@@ -10,10 +10,7 @@ function App() {
     <main style={{ padding: 24 }}>
       <h1>Host</h1>
       <RemoteBoundary name="GenerativeUi">
-        <GenerativeUi
-          title="GenerativeUi component (from the remote)"
-          user={{ name: 'Host user' }}
-        />
+        <GenerativeUi theme={{ palette: { mode: 'dark' } }} />
       </RemoteBoundary>
     </main>
   );
