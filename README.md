@@ -84,6 +84,8 @@ Para desenvolver um componente sem o host, abra só o remote (`npm run dev:gener
 
 Na primeira vez, o Playwright precisa do navegador: `npx playwright install chromium`.
 
+O e2e intercepta a chamada ao endpoint, então o remote precisa de `VITE_AI_API_URL` preenchida: nos servidores de dev o Playwright já define; para o preview, rode `VITE_AI_API_URL=http://ai.test npm run build`. Um servidor já aberto na porta 5178 é reaproveitado com a configuração dele.
+
 ## Como funciona
 
 O remote expõe módulos em `apps/generative-ui/vite.config.ts` (`exposes`) e gera um `remoteEntry.js`. O host declara o remote em `apps/host/vite.config.ts` (`remotes`) e importa o componente sob demanda:

@@ -16,6 +16,8 @@ export default defineConfig({
     {
       command: preview ? 'npm run preview:generative-ui' : 'npm run dev:generative-ui',
       url: 'http://localhost:5178/remoteEntry.js',
+      // Never resolved: specs intercept the request. The preview build needs the same value.
+      env: { VITE_AI_API_URL: 'http://ai.test' },
       reuseExistingServer: !process.env.CI,
     },
     {
