@@ -57,12 +57,41 @@ describe('http generator', () => {
   it.each([
     [401, /sign in/i],
     [403, /permission/i],
-    [429, /too many/i],
+    [429, /rate limit/i],
   ])('maps HTTP %i to a readable error', async (status, message) => {
     const fetchMock = vi.fn(async () => new Response('{}', { status }));
     const gen = createHttpGenerator('https://ai.test', fetchMock as unknown as typeof fetch);
 
     await expect(collect(gen('x'))).rejects.toThrow(message);
+  });
+});
+
+describe('http generator error bodies', () => {
+  const fail = (status: number, body: unknown) => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(body), { status }));
+    return collect(
+      createHttpGenerator('https://ai.test', fetchMock as unknown as typeof fetch)('x'),
+    );
+  };
+
+  it('reads error.message from the worker format', async () => {
+    await expect(fail(502, { error: { message: 'boom', type: 'upstream' } })).rejects.toThrow(
+      'boom',
+    );
+  });
+
+  it('still accepts a plain string error', async () => {
+    await expect(fail(500, { error: 'plain' })).rejects.toThrow('plain');
+  });
+
+  it('shows a friendly message for a 429 wrapped in HTTP 500', async () => {
+    await expect(
+      fail(500, { error: { message: 'Upstream 429: model is rate-limited', type: 'x' } }),
+    ).rejects.toThrow(/try again in a few moments/i);
+  });
+
+  it('falls back to the status when there is no message', async () => {
+    await expect(fail(500, {})).rejects.toThrow('HTTP 500');
   });
 });
 
