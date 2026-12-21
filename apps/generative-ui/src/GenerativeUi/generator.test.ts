@@ -11,6 +11,12 @@ async function collect(gen: AsyncGenerator<string>) {
   return chunks;
 }
 
+const failure = (p: Promise<unknown>) =>
+  p.then(
+    () => undefined,
+    (e: unknown) => e,
+  );
+
 function streamOf(...parts: string[]) {
   const enc = new TextEncoder();
   return new ReadableStream<Uint8Array>({
@@ -92,6 +98,125 @@ describe('http generator error bodies', () => {
 
   it('falls back to the status when there is no message', async () => {
     await expect(fail(500, {})).rejects.toThrow('HTTP 500');
+  });
+});
+
+describe('http generator idle timeout', () => {
+  const TOO_LONG = /took too long/i;
+  const enc = new TextEncoder();
+
+  // fetch whose body is driven by the test and errors when the request is aborted
+  function controlledFetch() {
+    let body!: ReadableStreamDefaultController<Uint8Array>;
+    let aborted = false;
+    const fetchMock = vi.fn((_url: unknown, init?: RequestInit) => {
+      init?.signal?.addEventListener('abort', () => {
+        aborted = true;
+        body?.error(new DOMException('aborted', 'AbortError'));
+      });
+      return Promise.resolve(
+        new Response(new ReadableStream<Uint8Array>({ start: (c) => void (body = c) })),
+      );
+    });
+    return {
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      send: (text: string) => body.enqueue(enc.encode(text)),
+      end: () => body.close(),
+      wasAborted: () => aborted,
+    };
+  }
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('fails when no response arrives', async () => {
+    const fetchImpl = vi.fn(
+      (_url: unknown, init?: RequestInit) =>
+        new Promise<Response>((_, reject) =>
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('', 'AbortError'))),
+        ),
+    ) as unknown as typeof fetch;
+    const result = failure(collect(createHttpGenerator('https://ai.test', fetchImpl)('x')));
+
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(await result).toEqual(
+      expect.objectContaining({ message: expect.stringMatching(TOO_LONG) }),
+    );
+  });
+
+  it('fails when the stream stalls and cancels the request', async () => {
+    const http = controlledFetch();
+    const seen: string[] = [];
+    const run = (async () => {
+      for await (const c of createHttpGenerator('https://ai.test', http.fetchImpl)('x'))
+        seen.push(c);
+    })();
+    const result = failure(run);
+
+    await vi.advanceTimersByTimeAsync(0);
+    http.send('root = ');
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(http.wasAborted()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(await result).toEqual(
+      expect.objectContaining({ message: expect.stringMatching(TOO_LONG) }),
+    );
+    expect(seen).toEqual(['root = ']);
+    expect(http.wasAborted()).toBe(true);
+  });
+
+  it('keeps a slow but live stream going past 60 s in total', async () => {
+    const http = controlledFetch();
+    const run = collect(createHttpGenerator('https://ai.test', http.fetchImpl)('x'));
+
+    for (let i = 0; i < 4; i++) {
+      await vi.advanceTimersByTimeAsync(40_000);
+      http.send(`${i}`);
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    expect(http.wasAborted()).toBe(false);
+    http.end();
+
+    expect((await run).join('')).toBe('0123');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('does not report a caller abort as a timeout, even when already aborted', async () => {
+    const http = controlledFetch();
+    const controller = new AbortController();
+    const run = collect(
+      createHttpGenerator('https://ai.test', http.fetchImpl)('x', { signal: controller.signal }),
+    );
+    const result = failure(run);
+    await vi.advanceTimersByTimeAsync(0);
+
+    controller.abort();
+
+    expect(String(await result)).not.toMatch(TOO_LONG);
+    expect(http.wasAborted()).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+
+    await expect(
+      collect(
+        createHttpGenerator('https://ai.test', http.fetchImpl)('x', { signal: controller.signal }),
+      ),
+    ).rejects.not.toThrow(TOO_LONG);
+  });
+
+  it('clears the timer and cancels the request when the consumer stops early', async () => {
+    const http = controlledFetch();
+    const gen = createHttpGenerator('https://ai.test', http.fetchImpl)('x');
+    const first = gen.next();
+    await vi.advanceTimersByTimeAsync(0);
+    http.send('a');
+    await first;
+
+    await gen.return(undefined);
+
+    expect(http.wasAborted()).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 

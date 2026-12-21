@@ -26,26 +26,64 @@ function createMockGenerator(delayMs = 20): Generator {
   };
 }
 
-/** POST {baseUrl}/v1/generative-ui, response body = OpenUI Lang text, streamed. */
-function createHttpGenerator(baseUrl: string, fetchImpl: typeof fetch = fetch): Generator {
-  return async function* http(prompt, { token, signal } = {}) {
-    const res = await fetchImpl(`${baseUrl.replace(/\/+$/, '')}/v1/generative-ui`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify({ prompt }),
-      signal,
-    });
-    if (!res.ok) throw new Error(await errorMessage(res));
-    if (!res.body) throw new Error('Empty response from the generation service.');
+const IDLE_TIMEOUT_MS = 60_000;
+const TIMED_OUT = 'The generation service took too long to respond. Try again.';
 
-    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) return;
-      if (value) yield value;
+/**
+ * POST {baseUrl}/v1/generative-ui, response body = OpenUI Lang text, streamed.
+ * Gives up after `idleMs` without a response or a chunk; the timer restarts on every chunk so a
+ * slow but live stream is not cut. The timeout aborts its own controller, never the caller's:
+ * the component ignores errors once its controller is aborted.
+ */
+function createHttpGenerator(
+  baseUrl: string,
+  fetchImpl: typeof fetch = fetch,
+  idleMs = IDLE_TIMEOUT_MS,
+): Generator {
+  return async function* http(prompt, { token, signal } = {}) {
+    signal?.throwIfAborted();
+    const request = new AbortController();
+    let timedOut = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        timedOut = true;
+        request.abort();
+      }, idleMs);
+    };
+    const onAbort = () => request.abort(signal?.reason);
+    signal?.addEventListener('abort', onAbort);
+
+    try {
+      arm();
+      const res = await fetchImpl(`${baseUrl.replace(/\/+$/, '')}/v1/generative-ui`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ prompt }),
+        signal: request.signal,
+      });
+      if (!res.ok) throw new Error(await errorMessage(res));
+      if (!res.body) throw new Error('Empty response from the generation service.');
+
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      for (;;) {
+        arm();
+        const { done, value } = await reader.read();
+        clearTimeout(timer); // not counting the time the consumer takes with the chunk
+        if (done) return;
+        if (value) yield value;
+      }
+    } catch (err) {
+      if (timedOut && !signal?.aborted) throw new Error(TIMED_OUT, { cause: err });
+      throw err;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      request.abort(); // also cancels the request when the consumer stops early
     }
   };
 }
