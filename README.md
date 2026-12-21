@@ -1,11 +1,52 @@
 # ingredient-generative-ui
 
-Micro componente **GenerativeUi** exposto via **Module Federation** com **Vite**, criado a partir do template `ingredient` (branch `feat/module-federation-component-template`). Hoje é só o esqueleto.
+Micro componente **GenerativeUi** exposto via **Module Federation** com **Vite**, criado a partir do template `ingredient` (branch `feat/module-federation-component-template`). O modelo gera telas em **OpenUI Lang** usando só os componentes do nosso catálogo; o remote as renderiza em stream.
 
 - `apps/generative-ui`: o **remote** (`generative_ui_remote`, expõe `./GenerativeUi`). Roda sozinho em dev na porta 5178.
 - `apps/host`: a aplicação **host** de exemplo. Carrega o componente do remote em tempo de execução.
 
 As escolhas de framework, bundler e convenções estão registradas em [`docs/decisions/0001`](docs/decisions/0001-usar-module-federation-com-vite-no-template-de-componentes.md).
+
+## Generative UI (OpenUI Lang)
+
+O usuário descreve uma tela; o modelo responde em [OpenUI Lang](https://www.openui.com/docs/openui-lang) (texto, não HTML) e o `<Renderer />` da `@openuidev/react-lang` desenha, em stream, **só** componentes do catálogo. Componente inventado ou prop inválida é descartado pelo parser.
+
+Arquivos em `apps/generative-ui/src/GenerativeUi/`:
+
+| Arquivo          | O que é                                                                                                    |
+| ---------------- | ---------------------------------------------------------------------------------------------------------- |
+| `catalog.ts`     | Catálogo (Stack, Card, TextContent, Button, Table, BarChart, Form, Input): nomes, descrições e schemas zod |
+| `prompt.ts`      | `buildSystemPrompt()`: prompt de sistema gerado do catálogo                                                |
+| `library.tsx`    | Renderers React do catálogo, coloridos por CSS vars `--gui-*` (vêm do tema MUI do host)                    |
+| `actions.ts`     | Único ponto em que saída do modelo vira efeito: só links `https` e rascunho de texto no campo de prompt    |
+| `generator.ts`   | Camada de geração: `Generator = (prompt, { token, signal }) => AsyncGenerator<string>`                     |
+| `OutputView.tsx` | `<Renderer />`, carregado sob demanda (lazy) para o OpenUI e o zod não entrarem no carregamento inicial    |
+
+### Mock x endpoint real
+
+A escolha é por `VITE_AI_API_URL` (lida de um `.env` na **raiz do repo**; veja `.env.example`):
+
+- **vazia** (padrão): mock local, que faz stream de um exemplo fixo. Não chama modelo nenhum.
+- **preenchida** (ex.: `http://localhost:8787`): `POST {VITE_AI_API_URL}/v1/generative-ui`. O valor é fixado no build.
+
+Trocar o backend sem mexer no componente: passe `generator` por prop ou edite `selectGenerator` em `generator.ts`.
+
+### Contrato do endpoint `POST /v1/generative-ui`
+
+O endpoint ainda **não existe** no `wrapper-api` (worker `dev-ai`); este é o contrato que o cliente espera.
+
+- **Auth:** `Authorization: Bearer <token>`, o `token` que o host passa nas props. Permissão `ai:generate` (só Admin).
+- **Request:** `Content-Type: application/json`, corpo `{ "prompt": string }`.
+- **Response `200`:** corpo em stream, `Content-Type: text/plain; charset=utf-8`, contendo **só OpenUI Lang** (sem cerca de markdown, sem JSON). O cliente acumula os chunks e reparseia a cada um, então a ordem recomendada é `root = ...` primeiro.
+- **Erros:** `401` (token inválido ou expirado), `403` (sem `ai:generate`), `429` (limite), demais `4xx/5xx` com `{ "error": "mensagem" }` opcional. O cliente mostra uma mensagem legível para cada um.
+- **Prompt de sistema:** o worker importa `buildSystemPrompt()` de `prompt.ts` (depende só de `@openuidev/lang-core` e `zod`, sem React) e o envia ao modelo junto do `prompt` do usuário. `catalog.ts` também é sem React. Copie `catalog.ts` + `prompt.ts` para o worker (ou publique-os) para o catálogo ter uma única fonte.
+
+### Segurança
+
+- Nada de `dangerouslySetInnerHTML`: todo texto do modelo vira nó de texto do React.
+- Os componentes não fazem `fetch` nem mutação; não há `toolProvider`, então `Query`/`Mutation` do OpenUI não funcionam.
+- `@OpenUrl` só abre `https:` (nova aba, `noopener,noreferrer`); `javascript:`, `data:` e `http:` são bloqueados. `@ToAssistant` (e botão sem ação) só **preenche** o campo de prompt: o texto é do modelo, não é confiável e o usuário decide enviar.
+- O `@openuidev/react-lang` monta as devtools sozinho quando `NODE_ENV === "development"`; no build de produção elas não entram.
 
 ## Requisitos
 

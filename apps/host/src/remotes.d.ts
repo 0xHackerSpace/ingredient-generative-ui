@@ -3,8 +3,8 @@ declare module 'generative_ui_remote/GenerativeUi' {
   import type { ComponentType } from 'react';
 
   type GenerativeUiProps = {
-    title?: string;
-    user?: { name: string };
+    theme?: { palette?: { mode?: 'light' | 'dark' } };
+    token?: string;
   };
 
   const GenerativeUi: ComponentType<GenerativeUiProps>;

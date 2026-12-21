@@ -1,0 +1,67 @@
+// The generation layer. A generator takes the user's prompt and yields OpenUI Lang text
+// chunks (deltas). The component doesn't care whether they come from the real endpoint or
+// the local mock.
+type GenerateOptions = { token?: string; signal?: AbortSignal };
+type Generator = (prompt: string, options?: GenerateOptions) => AsyncGenerator<string>;
+
+const MOCK_PROGRAM = `root = Stack([title, summary, chart, details, ask], "column", "medium")
+title = TextContent("Sales by region", "heading")
+summary = TextContent("Mock data generated locally; no model was called.", "small")
+chart = BarChart(["North", "South", "East", "West"], [120, 90, 150, 70], "Units sold")
+details = Card("Details", [table, docs])
+table = Table(["Region", "Units", "Share"], [["North", 120, "28%"], ["South", 90, "21%"], ["East", 150, "35%"], ["West", 70, "16%"]])
+docs = Button("OpenUI Lang docs", @OpenUrl("https://www.openui.com/docs/openui-lang"), "secondary")
+ask = Form("filter", [region, go])
+region = Input("region", "Region", "e.g. North")
+go = Button("Filter", @ToAssistant("Show only the selected region"))`;
+
+/** Streams a canned program in small chunks. `delayMs` is 0 in tests. */
+function createMockGenerator(delayMs = 20): Generator {
+  return async function* mock(_prompt, { signal } = {}) {
+    for (let i = 0; i < MOCK_PROGRAM.length; i += 16) {
+      signal?.throwIfAborted();
+      if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
+      yield MOCK_PROGRAM.slice(i, i + 16);
+    }
+  };
+}
+
+/** POST {baseUrl}/v1/generative-ui, response body = OpenUI Lang text, streamed. */
+function createHttpGenerator(baseUrl: string, fetchImpl: typeof fetch = fetch): Generator {
+  return async function* http(prompt, { token, signal } = {}) {
+    const res = await fetchImpl(`${baseUrl.replace(/\/+$/, '')}/v1/generative-ui`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ prompt }),
+      signal,
+    });
+    if (!res.ok) throw new Error(await errorMessage(res));
+    if (!res.body) throw new Error('Empty response from the generation service.');
+
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      if (value) yield value;
+    }
+  };
+}
+
+async function errorMessage(res: Response): Promise<string> {
+  if (res.status === 401) return 'Session expired. Sign in again.';
+  if (res.status === 403) return 'You do not have permission to generate screens.';
+  if (res.status === 429) return 'Too many requests. Try again in a moment.';
+  const body = await res.json().catch(() => null);
+  return typeof body?.error === 'string' ? body.error : `Generation failed (HTTP ${res.status}).`;
+}
+
+/** Real endpoint when `VITE_AI_API_URL` is set, otherwise the mock. */
+function selectGenerator(url: string | undefined = import.meta.env.VITE_AI_API_URL): Generator {
+  return url ? createHttpGenerator(url) : createMockGenerator();
+}
+
+export { createHttpGenerator, createMockGenerator, MOCK_PROGRAM, selectGenerator };
+export type { GenerateOptions, Generator };

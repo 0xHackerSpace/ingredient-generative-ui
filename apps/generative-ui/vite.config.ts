@@ -28,6 +28,8 @@ export default defineConfig({
   // with two React copies ("Cannot set properties of undefined (setting 'usingClientEntryPoint')").
   // Re-optimizing on every start avoids it; the dependency set is small, so it costs ~1s.
   optimizeDeps: { force: true },
+  // VITE_* vars come from the repo-root .env (see .env.example).
+  envDir: '../..',
   build: {
     // required by the federation runtime (top-level await)
     target: 'chrome89',
