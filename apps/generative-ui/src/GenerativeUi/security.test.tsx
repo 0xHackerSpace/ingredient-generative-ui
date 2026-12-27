@@ -27,5 +27,11 @@ describe('security', () => {
     await screen.findByText('hello');
 
     expect(container.innerHTML).not.toContain('SECRET-TOKEN');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Reopen' }));
+    await screen.findByText('hello');
+
+    expect(container.innerHTML).not.toContain('SECRET-TOKEN');
+    expect({ ...localStorage, ...sessionStorage }).toEqual({});
   });
 });

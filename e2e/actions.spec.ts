@@ -65,7 +65,7 @@ test.describe('actions triggered by model output', () => {
     await expect(page.getByLabel('Prompt')).toHaveValue('Show only the North region');
     expect(requests).toEqual(['make a screen']);
 
-    await page.getByRole('button', { name: 'Generate' }).click();
+    await page.getByRole('button', { name: 'Generate', exact: true }).click();
     await expect.poll(() => requests).toEqual(['make a screen', 'Show only the North region']);
   });
 });
