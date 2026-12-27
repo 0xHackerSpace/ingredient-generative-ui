@@ -33,7 +33,9 @@ const renderers: Record<keyof typeof catalog, ComponentRenderer<any>> = {
       style={{
         display: 'flex',
         flexDirection: props.direction ?? 'column',
-        flexWrap: 'wrap',
+        // wrapping a column sizes its children by max-content, past the screen
+        flexWrap: props.direction === 'row' ? 'wrap' : 'nowrap',
+        minWidth: 0,
         gap: GAP[props.gap as keyof typeof GAP] ?? GAP.medium,
       }}
     >
@@ -43,7 +45,14 @@ const renderers: Record<keyof typeof catalog, ComponentRenderer<any>> = {
 
   Card: ({ props, renderNode }) => (
     <section
-      style={{ ...box, display: 'flex', flexDirection: 'column', gap: 12, flex: '1 1 240px' }}
+      style={{
+        ...box,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 12,
+        flex: '1 1 240px',
+        minWidth: 0,
+      }}
     >
       <h3 style={{ margin: 0, fontSize: 16 }}>{props.title}</h3>
       {renderNode(props.children)}
@@ -82,7 +91,7 @@ const renderers: Record<keyof typeof catalog, ComponentRenderer<any>> = {
           borderRadius: 'var(--gui-radius)',
           border: '1px solid var(--gui-accent)',
           background: primary ? 'var(--gui-accent)' : 'transparent',
-          color: primary ? '#111' : 'var(--gui-accent)',
+          color: primary ? 'var(--gui-on-accent)' : 'var(--gui-accent)',
         }}
       >
         {props.label}
@@ -91,7 +100,8 @@ const renderers: Record<keyof typeof catalog, ComponentRenderer<any>> = {
   },
 
   Table: ({ props }) => (
-    <div style={{ overflowX: 'auto' }}>
+    // cells keep whole words: the table scrolls instead of squeezing to one letter per line
+    <div style={{ overflowX: 'auto', overflowWrap: 'normal' }}>
       <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 14 }}>
         <thead>
           <tr>

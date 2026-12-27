@@ -83,6 +83,62 @@ describe('GenerativeUi', () => {
     expect(region).not.toHaveAttribute('aria-live');
   });
 
+  it('marks the region busy while streaming and announces the end', async () => {
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    const gated: Generator = async function* () {
+      yield 'root = Stack([t])\nt = TextContent("first part")\n';
+      await held;
+    };
+    render(<GenerativeUi generator={gated} />);
+
+    fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'x' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+
+    const region = await screen.findByRole('region', { name: 'Generated screen' });
+    expect(region).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByText('Screen generated.')).not.toBeInTheDocument();
+
+    release();
+
+    expect(await screen.findByText('Screen generated.')).toHaveAttribute('role', 'status');
+    expect(region).toHaveAttribute('aria-busy', 'false');
+    expect(region).not.toContainElement(screen.getByText('Screen generated.'));
+    expect(document.activeElement).not.toBe(region);
+  });
+
+  it.each([
+    ['blank', '  \n'],
+    ['prose instead of a program', 'Sorry, I cannot do that.'],
+  ])('says so when the model returns nothing: %s', async (_name, body) => {
+    const empty: Generator = async function* () {
+      yield body;
+    };
+    render(<GenerativeUi generator={empty} />);
+
+    fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'x' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+
+    expect(await screen.findByText(/model returned nothing/i)).toHaveAttribute('role', 'status');
+    expect(screen.queryByText('Screen generated.')).not.toBeInTheDocument();
+  });
+
+  it('pairs the accent with a readable text color, from the host or by mode', () => {
+    const { rerender } = render(<GenerativeUi theme={{ palette: { mode: 'light' } }} />);
+    const root = screen.getByLabelText('generative-ui');
+    const pair = () =>
+      ['--gui-accent', '--gui-on-accent'].map((v) => root.style.getPropertyValue(v));
+    expect(pair()).toEqual(['#5d5294', '#fff']);
+
+    rerender(<GenerativeUi theme={{ palette: { mode: 'dark' } }} />);
+    expect(pair()).toEqual(['#b5abfc', '#111']);
+
+    rerender(
+      <GenerativeUi theme={{ palette: { primary: { main: 'red', contrastText: 'blue' } } }} />,
+    );
+    expect(pair()).toEqual(['red', 'blue']);
+  });
+
   it('shows the timeout with a retry and keeps the partial output', async () => {
     const stalled = (async (_url: unknown, init?: RequestInit) => {
       const body = new ReadableStream<Uint8Array>({
