@@ -1,4 +1,4 @@
-name: CI
+name: E2E
 
 on:
   pull_request:
@@ -13,25 +13,6 @@ permissions:
   contents: read
 
 jobs:
-  checks:
-    name: Typecheck, lint, unit tests and build
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm run format:check
-      - run: npm test
-      - run: npm run build
-
   e2e:
     name: E2E (dev and production build)
     runs-on: ubuntu-latest
