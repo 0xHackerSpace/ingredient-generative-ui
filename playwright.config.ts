@@ -3,7 +3,7 @@ import { defineConfig } from '@playwright/test';
 // E2E_TARGET=preview tests the production build (run `npm run build` first);
 // the default tests the dev servers.
 const preview = process.env.E2E_TARGET === 'preview';
-const hostUrl = preview ? 'http://localhost:4173' : 'http://localhost:5173';
+const hostUrl = preview ? 'http://localhost:4188' : 'http://localhost:5188';
 
 export default defineConfig({
   testDir: './e2e',

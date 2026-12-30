@@ -89,7 +89,7 @@ npm test            # o teste do componente roda junto
 npm run dev
 ```
 
-Abra o remote sozinho em `http://localhost:5175` e o host em `http://localhost:5173`. Para cobrir o novo componente no fluxo de integração, adicione um caso em `e2e/federation.spec.ts` (e o servidor do remote em `playwright.config.ts`).
+Abra o remote sozinho em `http://localhost:5175` e o host em `http://localhost:5188`. Para cobrir o novo componente no fluxo de integração, adicione um caso em `e2e/federation.spec.ts` (e o servidor do remote em `playwright.config.ts`).
 
 ## 7. Publicar
 

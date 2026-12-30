@@ -42,7 +42,7 @@ export default defineConfig(({ mode }) => {
       // required by the federation runtime (top-level await)
       target: 'chrome89',
     },
-    server: { port: 5173, strictPort: true },
-    preview: { port: 4173, strictPort: true },
+    server: { port: 5188, strictPort: true },
+    preview: { port: 4188, strictPort: true },
   };
 });
