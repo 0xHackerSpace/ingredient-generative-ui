@@ -22,6 +22,10 @@ Arquivos em `apps/generative-ui/src/GenerativeUi/`:
 | `generator.ts`   | Camada de geração: `Generator = (prompt, { token, signal }) => AsyncGenerator<string>`                     |
 | `OutputView.tsx` | `<Renderer />`, carregado sob demanda (lazy) para o OpenUI e o zod não entrarem no carregamento inicial    |
 
+### Histórico da sessão
+
+Cada geração (inclusive a que falhou) entra numa lista com **Reopen** (desenha o texto salvo, sem chamar o modelo) e **Regenerate** (novo item com o mesmo prompt). Guarda as 20 mais recentes, **só em memória**: some ao recarregar, ao sair da rota do remote e no logout. Nada vai para `localStorage` ou `sessionStorage`.
+
 ### Mock x endpoint real
 
 A escolha é por `VITE_AI_API_URL` (lida de um `.env` na **raiz do repo**; veja `.env.example`):

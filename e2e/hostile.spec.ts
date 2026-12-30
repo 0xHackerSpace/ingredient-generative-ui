@@ -84,7 +84,7 @@ test.describe('hostile model output', () => {
       await expect(app.getByRole('heading', { name: 'Generative UI' })).toBeVisible();
       await page.getByLabel('Prompt').fill('another one');
       await expect(page.getByLabel('Prompt')).toHaveValue('another one');
-      await expect(page.getByRole('button', { name: 'Generate' })).toBeEnabled();
+      await expect(page.getByRole('button', { name: 'Generate', exact: true })).toBeEnabled();
     });
   }
 });

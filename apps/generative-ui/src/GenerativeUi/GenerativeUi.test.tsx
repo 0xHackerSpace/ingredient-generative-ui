@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 import GenerativeUi from './GenerativeUi';
 import { createHttpGenerator, createMockGenerator, type Generator } from './generator';
@@ -161,5 +161,105 @@ describe('GenerativeUi', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/took too long/i);
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(screen.getByText('partial kept')).toBeInTheDocument();
+  });
+});
+
+describe('session history', () => {
+  const generate = (prompt: string) => {
+    fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: prompt } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+  };
+  const items = () => screen.queryAllByRole('listitem');
+  // each call answers with its own number, so versions are told apart
+  const counting = () => {
+    let calls = 0;
+    const gen: Generator = async function* (prompt) {
+      calls += 1;
+      yield `root = Stack([t])\nt = TextContent("${prompt} v${calls}")`;
+    };
+    return { gen, calls: () => calls };
+  };
+
+  it('lists newest first, reopens without generating and regenerates as a new item', async () => {
+    const { gen, calls } = counting();
+    render(<GenerativeUi generator={gen} />);
+    expect(screen.queryByRole('heading', { name: 'History' })).not.toBeInTheDocument();
+
+    generate('alpha');
+    await screen.findByText('alpha v1');
+    generate('beta');
+    await screen.findByText('beta v2');
+
+    expect(items().map((li) => li.textContent)).toEqual([
+      expect.stringMatching(/^beta.*\d.*Done/),
+      expect.stringMatching(/^alpha.*\d.*Done/),
+    ]);
+
+    fireEvent.click(within(items()[1]).getByRole('button', { name: 'Reopen' }));
+    expect(await screen.findByText('alpha v1')).toBeInTheDocument();
+    expect(screen.getByLabelText('Prompt')).toHaveValue('alpha');
+    expect(await screen.findByText('Screen generated.')).toBeInTheDocument();
+    expect(calls()).toBe(2);
+
+    // reopening what is already on screen still reports it as rendered
+    fireEvent.click(within(items()[1]).getByRole('button', { name: 'Reopen' }));
+    expect(await screen.findByText('Screen generated.')).toBeInTheDocument();
+
+    fireEvent.click(within(items()[1]).getByRole('button', { name: 'Regenerate' }));
+    expect(await screen.findByText('alpha v3')).toBeInTheDocument();
+    expect(items()).toHaveLength(3);
+  });
+
+  it('keeps a failed generation with its partial answer', async () => {
+    let calls = 0;
+    const flaky: Generator = async function* (prompt) {
+      calls += 1;
+      yield `root = Stack([t])\nt = TextContent("partial ${prompt}")\n`;
+      if (calls === 1) throw new Error('network lost');
+    };
+    render(<GenerativeUi generator={flaky} />);
+
+    generate('one');
+    await screen.findByRole('alert');
+    generate('two');
+    await screen.findByText('partial two');
+    expect(items()[1]).toHaveTextContent('Failed');
+
+    fireEvent.click(within(items()[1]).getByRole('button', { name: 'Reopen' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('network lost');
+    expect(await screen.findByText('partial one')).toBeInTheDocument();
+  });
+
+  it('is cleared when the token goes away, not when it changes', async () => {
+    const { gen } = counting();
+    const { rerender } = render(<GenerativeUi token="a" generator={gen} />);
+    generate('alpha');
+    await screen.findByText('alpha v1');
+
+    rerender(<GenerativeUi token="b" generator={gen} />);
+    expect(items()).toHaveLength(1);
+
+    rerender(<GenerativeUi generator={gen} />);
+    expect(items()).toHaveLength(0);
+  });
+
+  it('drops the generation in flight and the screen when the token goes away', async () => {
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    const gated: Generator = async function* () {
+      yield 'root = Stack([t])\nt = TextContent("private")\n';
+      await held;
+    };
+    const { rerender } = render(<GenerativeUi token="a" generator={gated} />);
+    generate('secret plan');
+    await screen.findByText('private');
+
+    rerender(<GenerativeUi generator={gated} />);
+    await act(async () => release());
+
+    expect(screen.queryByRole('region', { name: 'Generated screen' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Prompt')).toHaveValue('');
+    expect(items()).toHaveLength(0);
+    expect(screen.getByText(/nothing generated yet/i)).toBeInTheDocument();
   });
 });
