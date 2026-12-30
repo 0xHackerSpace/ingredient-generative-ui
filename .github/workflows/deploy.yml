@@ -1,0 +1,19 @@
+name: deploy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# The called workflow cannot elevate these, so the caller has to grant them.
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  deploy:
+    uses: 0xHackerSpace/ingredient/.github/workflows/cloudflare-deploy.yml@v1
+    secrets: inherit
+    # with:
+    #   worker-name: ingredient-exemplo # default: repository name
+    #   test-command: '' # skips the step

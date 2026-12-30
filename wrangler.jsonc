@@ -1,0 +1,9 @@
+// Module Federation remote served by Cloudflare Workers Static Assets.
+// No SPA fallback on purpose: a missing chunk must be a 404, not index.html.
+{
+  "name": "ingredient-generative-ui",
+  "compatibility_date": "2026-12-20",
+  "workers_dev": true,
+  "preview_urls": true,
+  "assets": { "directory": "./apps/generative-ui/dist" },
+}
