@@ -9,6 +9,11 @@ const OutputView = lazy(() => import('./OutputView'));
 
 type Status = 'idle' | 'loading' | 'streaming' | 'done' | 'error';
 
+// `content.narrow` from the design spec: form and messages
+const NARROW = 960;
+// gutter 16 below 600px, 24 from there up; inline styles can't hold a media query
+const GUTTER = 'clamp(16px, calc((100vw - 599px) * 24), 24px)';
+
 type Props = GenerativeUiProps & {
   /** Overrides the env-selected generator (tests, other hosts). */
   generator?: Generator;
@@ -19,7 +24,9 @@ function GenerativeUi({ theme, token, generator }: Props) {
   const [response, setResponse] = useState('');
   const [status, setStatus] = useState<Status>('idle');
   const [error, setError] = useState('');
-  const [discarded, setDiscarded] = useState(0);
+  // null until the renderer has checked the finished answer
+  const [discarded, setDiscarded] = useState<number | null>(null);
+  const [hasContent, setHasContent] = useState(false);
   const abort = useRef<AbortController | null>(null);
   const generate = useRef(generator ?? selectGenerator());
 
@@ -38,7 +45,8 @@ function GenerativeUi({ theme, token, generator }: Props) {
     abort.current = controller;
     setResponse('');
     setError('');
-    setDiscarded(0);
+    setDiscarded(null);
+    setHasContent(false);
     setStatus('loading');
 
     try {
@@ -58,12 +66,22 @@ function GenerativeUi({ theme, token, generator }: Props) {
 
   const busy = status === 'loading' || status === 'streaming';
 
+  // one message per generation, all through the same live region
+  let announcement = '';
+  if (status === 'loading') announcement = 'Generating…';
+  else if (status === 'done' && (!response.trim() || discarded !== null)) {
+    // prose instead of a program renders nothing, the same to the user as an empty answer
+    if (!hasContent) announcement = 'The model returned nothing. Try rephrasing.';
+    else if (discarded) announcement = 'Some parts of the answer were invalid and were left out.';
+    else announcement = 'Screen generated.';
+  }
+
   return (
     <section
       aria-label="generative-ui"
       style={{
         ...themeVars(theme),
-        padding: 24,
+        padding: GUTTER,
         minHeight: '100%',
         boxSizing: 'border-box',
         color: 'var(--gui-text)',
@@ -73,7 +91,10 @@ function GenerativeUi({ theme, token, generator }: Props) {
     >
       <h2 style={{ marginTop: 0 }}>Generative UI</h2>
 
-      <form onSubmit={submit} style={{ display: 'flex', gap: 8, marginBottom: 24 }}>
+      <form
+        onSubmit={submit}
+        style={{ display: 'flex', gap: 8, marginBottom: 24, maxWidth: NARROW }}
+      >
         <input
           aria-label="Prompt"
           value={prompt}
@@ -81,6 +102,7 @@ function GenerativeUi({ theme, token, generator }: Props) {
           placeholder="Describe the screen you want"
           style={{
             flex: 1,
+            minWidth: 0,
             font: 'inherit',
             padding: '8px 12px',
             color: 'var(--gui-text)',
@@ -96,7 +118,7 @@ function GenerativeUi({ theme, token, generator }: Props) {
             font: 'inherit',
             padding: '8px 16px',
             cursor: busy ? 'default' : 'pointer',
-            color: '#111',
+            color: 'var(--gui-on-accent)',
             background: 'var(--gui-accent)',
             border: 0,
             borderRadius: 'var(--gui-radius)',
@@ -107,13 +129,12 @@ function GenerativeUi({ theme, token, generator }: Props) {
       </form>
 
       {status === 'idle' && (
-        <p style={{ color: 'var(--gui-muted)' }}>
+        <p style={{ color: 'var(--gui-muted)', maxWidth: NARROW }}>
           Nothing generated yet. Describe a dashboard, table or form above.
         </p>
       )}
-      {status === 'loading' && <p role="status">Generating…</p>}
       {status === 'error' && (
-        <p role="alert">
+        <p role="alert" style={{ maxWidth: NARROW }}>
           {error}{' '}
           <button type="button" onClick={() => void run(prompt.trim())}>
             Try again
@@ -122,22 +143,30 @@ function GenerativeUi({ theme, token, generator }: Props) {
       )}
       {response && (
         // no aria-live: the output streams in and a screen reader would reread all of it
-        <section aria-label="Generated screen">
-          <Suspense fallback={<p role="status">Loading…</p>}>
+        <section
+          aria-label="Generated screen"
+          aria-busy={busy}
+          tabIndex={-1}
+          style={{ width: '100%', maxWidth: 1600, minWidth: 0, overflowWrap: 'anywhere' }}
+        >
+          <Suspense fallback={<p>Loading…</p>}>
             <OutputView
               response={response}
               isStreaming={busy}
               onAction={(event) => handleAction(event, { onPrefill: setPrompt })}
               onError={(errors) => setDiscarded(errors.length)}
+              onParseResult={(result) => setHasContent(!!result?.root)}
             />
           </Suspense>
         </section>
       )}
-      {status === 'done' && discarded > 0 && (
-        <p role="status" style={{ color: 'var(--gui-muted)', fontSize: 12 }}>
-          Some parts of the answer were invalid and were left out.
-        </p>
-      )}
+      {/* always mounted: a live region inserted with its text already in it may not be read */}
+      <p
+        role="status"
+        style={{ marginTop: 16, color: 'var(--gui-muted)', fontSize: 12, maxWidth: NARROW }}
+      >
+        {announcement}
+      </p>
     </section>
   );
 }

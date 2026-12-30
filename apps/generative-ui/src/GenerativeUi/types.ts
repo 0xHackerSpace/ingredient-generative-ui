@@ -4,7 +4,7 @@
 type HostTheme = {
   palette?: {
     mode?: 'light' | 'dark';
-    primary?: { main?: string };
+    primary?: { main?: string; contrastText?: string };
     text?: { primary?: string; secondary?: string };
     background?: { default?: string; paper?: string };
     divider?: string;
