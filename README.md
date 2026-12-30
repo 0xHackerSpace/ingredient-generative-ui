@@ -63,7 +63,7 @@ npm run dev        # sobe o host e o remote juntos
 
 | O quê                   | URL                   |
 | ----------------------- | --------------------- |
-| Host (consome o remote) | http://localhost:5173 |
+| Host (consome o remote) | http://localhost:5188 |
 | Remote rodando sozinho  | http://localhost:5178 |
 
 Para desenvolver um componente sem o host, abra só o remote (`npm run dev:generative-ui`, porta 5178). Ele renderiza o componente numa página própria (`src/App.tsx`), que **não** faz parte do que é exposto.
@@ -75,7 +75,7 @@ Para desenvolver um componente sem o host, abra só o remote (`npm run dev:gener
 | `npm run dev`                                    | host + remote em modo dev                                        |
 | `npm run dev:host` / `npm run dev:generative-ui` | só um dos dois                                                   |
 | `npm run build`                                  | build do remote e depois do host                                 |
-| `npm run preview`                                | serve os builds de produção (host em `:4173`, remote em `:5178`) |
+| `npm run preview`                                | serve os builds de produção (host em `:4188`, remote em `:5178`) |
 | `npm run typecheck`                              | `tsc` em todos os apps                                           |
 | `npm test`                                       | testes unitários (Vitest + Testing Library)                      |
 | `npm run test:e2e`                               | teste de integração (Playwright) contra os servidores de dev     |
